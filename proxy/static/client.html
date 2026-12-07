@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routing proxy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Geist:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/theme.css">
+<style>
+  /* ---------- Hero: headline + prompt on the left, routing visual on the right ---------- */
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+          grid-template-areas: "title visual" "body visual"; column-gap: clamp(24px, 4vw, 56px);
+          padding-top: clamp(20px, 5vw, 64px); padding-bottom: clamp(40px, 6vw, 72px); align-items: start; }
+  /* (padding-top/bottom only, so the side padding from .wrap still applies) */
+  .hero h1 { grid-area: title; margin: 0; font-size: clamp(46px, 6.6vw, 92px); }
+  .hero .body { grid-area: body; }
+  .hero .visual { grid-area: visual; align-self: center; }
+  #hero-canvas { width: 100%; aspect-ratio: 1.15; display: block; }
+  .lede { color: var(--grey); max-width: 46ch; margin: 22px 0 30px; }
+
+  /* Prompt box */
+  .ask { border: 1px solid var(--grey-2); transition: border-color .15s; }
+  .ask:focus-within { border-color: var(--white); }
+  .ask textarea { display: block; width: 100%; min-height: 96px; max-height: 260px; resize: vertical; border: 0; outline: 0;
+                  background: transparent; color: var(--white); font: 16px/1.55 var(--sans); padding: 16px 18px 6px; }
+  .ask textarea::placeholder { color: var(--grey-2); }
+  .ask .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 18px; }
+  .ask .hint { font-size: 13px; color: var(--grey-2); }
+  .ideas { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 16px; font-size: 14px; }
+  .ideas span { color: var(--grey-2); }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; grid-template-areas: "title" "visual" "body"; }
+    #hero-canvas { aspect-ratio: 1.5; max-height: 340px; }
+    .lede { margin-top: 8px; }
+  }
+  @media (max-width: 520px) { .ask .hint { display: none; } }
+
+  /* ---------- Answers ---------- */
+  .entry { padding: 26px 0; border-top: 1px solid var(--line); }
+  .entry:first-child { border-top: 0; padding-top: 0; }
+  .entry .q { color: var(--grey); white-space: pre-wrap; max-width: 75ch; }
+  .entry .a { white-space: pre-wrap; margin: 12px 0 18px; max-width: 75ch; font-size: 17px; overflow-wrap: anywhere; }
+  .entry .a.error { border-left: 2px solid var(--white); padding-left: 14px; }
+  .entry .how { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 14px; color: var(--grey); }
+  .entry .how .tier { display: inline-flex; align-items: center; gap: 8px; color: var(--white); }
+  .entry .how .pct { font-family: var(--pixel); font-weight: 900; font-size: 24px; color: var(--white); line-height: 1; }
+  .entry .cmp { display: grid; grid-template-columns: max-content minmax(60px, 260px) max-content; gap: 8px 14px;
+                align-items: center; font-size: 13px; color: var(--grey); margin-top: 14px; }
+  .waiting { display: inline-flex; gap: 5px; vertical-align: middle; margin-right: 10px; }
+  .waiting i { width: 6px; height: 6px; background: var(--white); animation: blink 1s infinite steps(2); }
+  .waiting i:nth-child(2) { animation-delay: .2s; }
+  .waiting i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 50% { opacity: .15; } }
+  .log-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 22px; }
+  .log-head h2 { margin: 0; font-size: 15px; font-weight: 500; color: var(--grey); }
+
+  /* ---------- Stats strip ---------- */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); padding: clamp(36px, 5vw, 56px) 0; }
+  .stat { text-align: center; padding: 0 12px; }
+  .stat + .stat { background-image: linear-gradient(var(--dot) 50%, transparent 50%); background-size: 1px 6px;
+                  background-repeat: repeat-y; background-position: left; }
+  .stat .pixel { font-size: clamp(32px, 4.4vw, 58px); display: block; white-space: nowrap; overflow: hidden; }
+  .stat .label { color: var(--grey); font-size: 14px; margin-top: 10px; display: block; }
+  @media (max-width: 720px) {
+    .stats { grid-template-columns: 1fr 1fr; row-gap: 36px; }
+    .stat:nth-child(3) { background-image: none; }
+  }
+
+  /* ---------- How it works ---------- */
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; margin: 0; padding: 0; list-style: none; }
+  .steps li > .pixel { font-size: 40px; color: var(--grey-2); display: block; margin-bottom: 14px; }
+  .steps h3 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
+  .steps p { margin: 0; color: var(--grey); font-size: 15px; }
+  @media (max-width: 900px) { .steps { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 520px) { .steps { grid-template-columns: 1fr; } }
+
+  /* ---------- Models ---------- */
+  .models { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); }
+  .model { padding: 26px 24px; }
+  .model + .model { border-left: 1px solid var(--line); }
+  .model h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 17px; font-weight: 600; }
+  .model .name { color: var(--grey); font-size: 14px; margin: 0 0 20px; }
+  .model dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+  .model dt { color: var(--grey-2); }
+  .model dd { margin: 0; }
+  @media (max-width: 860px) {
+    .models { grid-template-columns: 1fr; }
+    .model + .model { border-left: 0; border-top: 1px solid var(--line); }
+  }
+  .note { color: var(--grey-2); font-size: 13px; margin: 16px 0 0; max-width: 75ch; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="nav">
+    <a class="brand" href="/"><span class="pixel">RP</span><small>routing proxy</small></a>
+    <button class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="menu">MENU
+      <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span></button>
+  </header>
+</div>
+
+<div class="menu" id="menu">
+  <nav class="wrap" aria-label="Pages">
+    <a href="/">Prompt<small>Ask something and see what it saved</small></a>
+    <a href="/admin">Admin<small>Spending, routes and charts</small></a>
+    <a href="/docs">API<small>Try the endpoints directly</small></a>
+  </nav>
+</div>
+
+<main>
+  <!-- ===== Hero: the prompt box is the main thing on the page ===== -->
+  <section class="wrap hero">
+    <h1 class="pixel">The right<br>model for<br>every prompt</h1>
+    <div class="visual" aria-hidden="true"><canvas id="hero-canvas"></canvas></div>
+    <div class="body">
+      <p class="lede">Type a prompt. The proxy works out what kind of task it is, reuses an earlier answer
+        if it has one, and otherwise sends it to the smallest model that can do the job. Then it shows
+        what that saved.</p>
+      <form class="ask" id="ask">
+        <label for="prompt" class="sr-only">Your prompt</label>
+        <textarea id="prompt" rows="3" placeholder="Summarize, extract, explain, write, check a fact…"></textarea>
+        <div class="row">
+          <span class="hint">Enter to send. Shift+Enter for a new line.</span>
+          <button class="btn" id="send" type="submit">Send</button>
+        </div>
+      </form>
+      <div class="ideas" id="ideas"><span>Try:</span></div>
+    </div>
+  </section>
+
+  <!-- ===== Your answers (hidden until there is one) ===== -->
+  <div class="wrap" id="answers-wrap" hidden>
+    <hr class="rule">
+    <section class="band" aria-labelledby="answers-title">
+      <span class="side">Your answers</span>
+      <div>
+        <div class="log-head"><h2 id="answers-title">Newest first</h2>
+          <button class="link" id="clear" type="button">Clear answers</button></div>
+        <div id="log" aria-live="polite"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="wrap">
+    <!-- ===== Real totals from the database ===== -->
+    <hr class="rule">
+    <section class="stats reveal" aria-label="Totals">
+      <div class="stat"><span class="pixel num" id="s-pct">0%</span><span class="label">You've optimised</span></div>
+      <div class="stat"><span class="pixel num" id="s-saved">$0</span><span class="label" id="s-saved-label">saved</span></div>
+      <div class="stat"><span class="pixel num" id="s-req">0</span><span class="label">prompts answered</span></div>
+      <div class="stat"><span class="pixel num" id="s-tok">0</span><span class="label">tokens the cache skipped</span></div>
+    </section>
+    <hr class="rule">
+
+    <!-- ===== How it works: a real sequence, so the steps are numbered ===== -->
+    <section class="band reveal" aria-labelledby="how-title">
+      <span class="side" id="how-title">How it works</span>
+      <ol class="steps">
+        <li><span class="pixel">1</span><h3>Check the cache</h3>
+          <p>If the same prompt was answered in the last 24 hours, that answer comes back instantly and costs nothing.</p></li>
+        <li><span class="pixel">2</span><h3>Read the task</h3>
+          <p>Words like “summarize”, “explain” or “is this true” tell the proxy what kind of job it is.</p></li>
+        <li><span class="pixel">3</span><h3>Pick the model</h3>
+          <p>Simple jobs go to the small model, harder ones to bigger models. Requests over budget are refused before they cost anything.</p></li>
+        <li><span class="pixel">4</span><h3>Count the cost</h3>
+          <p>The real token count is priced and compared with sending the same prompt to the largest model.</p></li>
+      </ol>
+    </section>
+    <hr class="rule">
+
+    <!-- ===== The three models, filled in from the server's settings ===== -->
+    <section class="band reveal" aria-labelledby="models-title">
+      <span class="side" id="models-title">The models</span>
+      <div>
+        <div class="models" id="models"></div>
+        <p class="note" id="models-note"></p>
+      </div>
+    </section>
+    <hr class="rule">
+
+    <footer class="foot">
+      <nav aria-label="Footer"><a href="/admin">Admin</a><a href="/docs">API docs</a><a href="/stats">Raw stats</a></nav>
+      <span id="provider-line">Routing proxy</span>
+    </footer>
+  </div>
+</main>
+
+<script src="/static/common.js"></script>
+<script src="/static/hero.js"></script>
+<script>
+// =====================================================================
+// Client page
+// =====================================================================
+const STORE_KEY = "routing-proxy-chat"; // answers are kept in this browser only
+const TIER_NAMES = { cheap: "Small model", balanced: "Medium model", flagship: "Large model" };
+const IDEAS = [
+  ["Summarize something", "Summarize in 3 bullet points: Our college fest had 2,000 visitors this year, up from 1,200 last year. Food stalls sold out by 4 PM and the new QR passes cut the entry queue in half."],
+  ["Check a fact", "Is this true: a 12% discount followed by another 12% discount is the same as 24% off? Show the math."],
+  ["Write an email", "Draft a polite email to my professor asking for a 2-day extension because I was unwell."],
+];
+
+let INFO = null;
+const INFO_BASELINE = () => (INFO ? INFO.baseline_tier : "flagship");
+let history = [];
+try { history = JSON.parse(localStorage.getItem(STORE_KEY)) || []; } catch { history = []; }
+// Skip anything saved in an unexpected shape.
+history = history.filter((h) => h && h.prompt && (h.error || (h.response && h.response.model)));
+const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(history.slice(-30)));
+
+// ---------- One answer, with how it was optimised underneath ----------
+function entryNode(item) {
+  const box = make("article", "entry");
+  box.appendChild(make("div", "q", item.prompt));
+  if (item.error) {
+    box.appendChild(make("div", "a error", item.error));
+    return box;
+  }
+  const r = item.response;
+  box.appendChild(make("div", "a", r.text || "(The model returned an empty answer.)"));
+
+  const route = r.cached ? "cache" : r.tier;
+  const pct = r.baseline_cost_usd > 0 ? Math.round((100 * r.saved_usd) / r.baseline_cost_usd) : 0;
+  const model = r.model.replace(/^.*\//, "");
+  const a = /^[aeiou]/i.test(r.task_type) ? "an" : "a";
+  const task = `${r.auto_detected ? "Read as" : "Sent as"} ${a} ${r.task_type} task`;
+
+  const how = make("div", "how");
+  const tier = make("span", "tier");
+  tier.append(tierSquare(route), r.cached ? "From the cache" : `${TIER_NAMES[r.tier] || r.tier}, ${model}`);
+  how.append(tier, make("span", "pct", `${r.cached ? 100 : pct}%`));
+  how.append(make("span", "", r.cached
+    ? `saved. Same prompt as before, so no model was called and ${fmt(r.tokens_saved || 0)} tokens were skipped.`
+    : pct > 0 ? `cheaper than the large model. ${task}.`
+    : r.tier === INFO_BASELINE() ? `saved. ${task}, which needs the large model.`
+    : `saved. ${task}. This model costs the same as the large one here.`));
+  if (!r.complete) how.append(make("span", "", "The answer hit the length limit and was cut off."));
+  box.appendChild(how);
+
+  // Two bars on one scale: this answer vs the same prompt on the large model.
+  const cmp = make("div", "cmp");
+  const max = Math.max(r.baseline_cost_usd || 0, r.cost_usd || 0, 1e-12);
+  const row = (label, value, cls) => {
+    const bar = make("div", "bar");
+    const fill = make("i", cls);
+    bar.appendChild(fill);
+    cmp.append(make("span", "", label), bar, make("span", "num", usd(value)));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fill.style.width = Math.max((100 * value) / max, value > 0 ? 2 : 0) + "%";
+    }));
+  };
+  row("This answer", r.cost_usd || 0, r.cached ? "cache" : "");
+  row("On the large model", r.baseline_cost_usd || 0, "base");
+  box.appendChild(cmp);
+  return box;
+}
+
+function renderLog() {
+  $("answers-wrap").hidden = history.length === 0;
+  $("log").replaceChildren(...history.slice().reverse().map(entryNode));
+}
+
+// ---------- Send ----------
+async function send() {
+  const prompt = $("prompt").value.trim();
+  if (!prompt) { $("prompt").focus(); return; }
+  if ($("send").disabled) return;
+  $("send").disabled = true;
+  $("send").textContent = "Routing";
+  Hero.waiting();
+
+  // Show the prompt straight away with a "working" marker.
+  $("answers-wrap").hidden = false;
+  const pending = make("article", "entry");
+  const dots = make("span", "waiting");
+  dots.append(make("i"), make("i"), make("i"));
+  const a = make("div", "a");
+  a.append(dots, make("span", "muted", "Choosing a model"));
+  pending.append(make("div", "q", prompt), a);
+  $("log").prepend(pending);
+
+  try {
+    // task_type "auto": the server reads the task type from the prompt's words.
+    const r = await getJSON("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task_type: "auto", prompt }),
+    });
+    history.push({ prompt, response: r });
+    Hero.route(r.tier, r.cached);
+    $("prompt").value = "";
+    loadStats().catch(() => {});
+  } catch (err) {
+    Hero.idle();
+    history.push({ prompt, error: `Not sent: ${err.message}` });
+  } finally {
+    save();
+    renderLog();
+    $("send").disabled = false;
+    $("send").textContent = "Send";
+    $("prompt").focus();
+  }
+}
+
+$("ask").addEventListener("submit", (e) => { e.preventDefault(); send(); });
+$("prompt").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$("clear").onclick = () => { history = []; save(); renderLog(); $("prompt").focus(); };
+
+for (const [label, text] of IDEAS) {
+  const b = make("button", "link", label);
+  b.type = "button";
+  b.onclick = () => { $("prompt").value = text; $("prompt").focus(); };
+  $("ideas").appendChild(b);
+}
+
+// ---------- Totals ----------
+async function loadStats() {
+  const s = await getJSON("/stats");
+  countTo($("s-pct"), Math.max(0, s.saved_percent), (v) => Math.round(v) + "%");
+  $("s-saved").textContent = usdShort(s.saved_usd); // short form, then shrink to fit if needed
+  fitText($("s-saved"));
+  $("s-saved-label").textContent = s.total_requests ? `saved (${usd(s.saved_usd)} exactly)` : "saved";
+  countTo($("s-req"), s.total_requests, fmt);
+  countTo($("s-tok"), s.tokens_saved, fmt);
+}
+
+// ---------- Models, from the server's settings ----------
+async function loadModels() {
+  INFO = await getJSON("/routes");
+  Hero.setLabels(INFO.tiers);
+  const tasksFor = (tier) => Object.entries(INFO.routes).filter(([, t]) => t === tier).map(([task]) => task);
+  const cards = Object.entries(INFO.tiers).map(([tier, t]) => {
+    const card = make("div", "model");
+    const h = make("h3");
+    h.append(tierSquare(tier), TIER_NAMES[tier] || tier);
+    const dl = make("dl");
+    const add = (k, v) => dl.append(make("dt", "", k), make("dd", "", v));
+    const tasks = tasksFor(tier);
+    if (tier === INFO.default_tier) tasks.push("anything unmatched");
+    add("Handles", tasks.join(", ") || "nothing yet");
+    add("Input", `$${t.price_in} per million tokens`);
+    add("Output", `$${t.price_out} per million tokens`);
+    card.append(h, make("p", "name", t.model), dl);
+    return card;
+  });
+  $("models").replaceChildren(...cards);
+  $("models-note").textContent =
+    "Savings compare each answer with the large model. " +
+    (INFO.provider === "groq"
+      ? "Prices are Groq's paid rates; on Groq's free plan you pay nothing, so the savings show what this traffic would cost."
+      : "Prices are the provider's standard rates.");
+  $("provider-line").textContent = `Running on ${INFO.provider === "groq" ? "Groq" : "OpenAI"}`;
+}
+
+window.addEventListener("resize", () => fitText($("s-saved")));
+renderLog();
+loadModels().catch(() => {});
+loadStats().catch(() => { $("s-saved-label").textContent = "Can't reach the proxy. Is the server running?"; });
+</script>
+</body>
+</html>

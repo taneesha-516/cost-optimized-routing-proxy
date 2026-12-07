@@ -1,0 +1,133 @@
+/* =====================================================================
+   Shared look for every page: monochrome, dot-matrix headings, thin
+   rules. Both client.html and admin.html load this file.
+   ===================================================================== */
+
+:root {
+  /* Colour: black, white and three greys. No accent colour. */
+  --black: #050505;
+  --white: #ffffff;
+  --grey: #8f8f8f;      /* secondary text */
+  --grey-2: #5f5f5f;    /* tertiary text, flagship tier */
+  --line: #262626;      /* borders */
+  --dot: #3d3d3d;       /* dotted separators */
+
+  /* Tiers are told apart by shade, not colour (see .sq below). */
+  --t-cheap: #ffffff;
+  --t-balanced: #a8a8a8;
+  --t-flagship: #5f5f5f;
+
+  /* Type */
+  --pixel: "Doto", "Courier New", monospace;               /* headings and numbers */
+  --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;  /* everything else */
+
+  --wrap: 1200px;
+  --gutter: clamp(20px, 4vw, 48px);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--black); color: var(--white);
+  font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+::selection { background: var(--white); color: var(--black); }
+
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
+.muted { color: var(--grey); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Visible keyboard focus everywhere */
+:focus-visible { outline: 2px solid var(--white); outline-offset: 3px; }
+
+/* ---------- Dot-matrix headings ---------- */
+.pixel { font-family: var(--pixel); font-weight: 900; letter-spacing: .02em; line-height: .95; text-transform: uppercase; }
+
+/* ---------- Dotted separator between sections ---------- */
+.rule { border: 0; height: 1px; margin: 0;
+        background-image: linear-gradient(to right, var(--dot) 50%, transparent 50%);
+        background-size: 6px 1px; }
+
+/* ---------- Section with a vertical label on the left ---------- */
+.band { display: grid; grid-template-columns: 56px 1fr; gap: clamp(16px, 3vw, 40px);
+        padding: clamp(40px, 6vw, 72px) 0; }
+.band > .side { writing-mode: vertical-rl; transform: rotate(180deg); justify-self: start; align-self: start;
+                font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--grey); white-space: nowrap; }
+@media (max-width: 720px) {
+  .band { grid-template-columns: 1fr; }
+  .band > .side { writing-mode: horizontal-tb; transform: none; }
+}
+
+/* ---------- Navigation ---------- */
+.nav { display: flex; align-items: center; justify-content: space-between; padding: 26px 0; }
+.brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; }
+.brand .pixel { font-size: 28px; }
+.brand small { color: var(--grey); font-size: 13px; }
+.menu-btn { display: inline-flex; align-items: center; gap: 14px; background: none; border: 0; color: var(--white);
+            font: 500 14px var(--sans); letter-spacing: .12em; cursor: pointer; padding: 6px 0; }
+.menu-btn .bars { display: grid; gap: 6px; justify-items: end; }
+.menu-btn .bars i { display: block; height: 2px; background: var(--white); transition: transform .25s, opacity .25s, width .25s; }
+.menu-btn .bars i:nth-child(1) { width: 26px; }
+.menu-btn .bars i:nth-child(2) { width: 18px; }
+.menu-btn .bars i:nth-child(3) { width: 26px; }
+.menu-btn[aria-expanded="true"] .bars i:nth-child(1) { transform: translateY(8px) rotate(45deg); }
+.menu-btn[aria-expanded="true"] .bars i:nth-child(2) { opacity: 0; }
+.menu-btn[aria-expanded="true"] .bars i:nth-child(3) { transform: translateY(-8px) rotate(-45deg); }
+
+/* Full-screen menu */
+.menu { position: fixed; inset: 0; z-index: 50; background: rgba(5, 5, 5, .97); display: flex; flex-direction: column;
+        opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.menu.open { opacity: 1; visibility: visible; }
+.menu nav { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.menu nav a { text-decoration: none; font-family: var(--pixel); font-weight: 900; text-transform: uppercase;
+              font-size: clamp(40px, 8vw, 84px); line-height: 1.05; color: var(--grey-2); transition: color .15s; width: fit-content; }
+.menu nav a:hover, .menu nav a:focus-visible, .menu nav a[aria-current="page"] { color: var(--white); }
+.menu nav a small { display: block; font: 400 14px/1.4 var(--sans); text-transform: none; color: var(--grey); margin: -4px 0 14px; }
+
+/* ---------- Buttons ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 0 22px;
+       font: 500 14px var(--sans); letter-spacing: .08em; text-transform: uppercase; text-decoration: none; cursor: pointer;
+       border: 1px solid var(--white); background: var(--white); color: var(--black); transition: background .15s, color .15s; }
+.btn:hover { background: transparent; color: var(--white); }
+.btn:disabled { opacity: .45; cursor: wait; }
+.btn.ghost { background: transparent; color: var(--white); border-color: var(--grey-2); }
+.btn.ghost:hover { border-color: var(--white); }
+.link { background: none; border: 0; padding: 0; font: inherit; color: var(--grey); cursor: pointer;
+        text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--grey-2); }
+.link:hover { color: var(--white); text-decoration-color: var(--white); }
+
+/* ---------- Tier markers: one pixel square per tier ---------- */
+.sq { display: inline-block; width: 10px; height: 10px; flex: none; vertical-align: -1px; }
+.sq.cheap { background: var(--t-cheap); }
+.sq.balanced { background: var(--t-balanced); }
+.sq.flagship { background: var(--t-flagship); }
+.sq.cache { background-image: radial-gradient(var(--white) 1px, transparent 1.2px); background-size: 3px 3px;
+            outline: 1px solid var(--white); outline-offset: -1px; }
+
+/* ---------- Thin comparison bars ---------- */
+.bar { height: 6px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--white); transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+.bar > i.base { background: var(--grey-2); }
+.bar > i.cache { background-image: radial-gradient(var(--white) 1px, transparent 1.2px); background-size: 3px 3px; }
+
+/* ---------- Footer ---------- */
+.foot { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; justify-content: space-between;
+        padding: 30px 0 40px; font-size: 13px; color: var(--grey); }
+.foot nav { display: flex; flex-wrap: wrap; gap: 22px; }
+.foot nav a { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--grey-2); }
+.foot nav a:hover { color: var(--white); text-decoration-color: var(--white); }
+
+/* ---------- Sections that reveal once as you scroll to them ---------- */
+.reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s ease; }
+.reveal.shown { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .reveal { opacity: 1; transform: none; }
+}
+
+/* Text for screen readers only */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+           clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

@@ -1,0 +1,18 @@
+# Render Blueprint: one free web service running the proxy.
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: routing-proxy
+    runtime: python
+    plan: free
+    buildCommand: pip install .
+    startCommand: uvicorn proxy.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: PROVIDER
+        value: groq
+      # Paste your own key in the Render dashboard. sync: false keeps it out of this file.
+      - key: GROQ_API_KEY
+        sync: false

@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routing proxy · Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Geist:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/theme.css">
+<style>
+  /* ---------- Title row ---------- */
+  .title { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px;
+           padding-top: clamp(16px, 4vw, 48px); padding-bottom: clamp(28px, 4vw, 44px); }
+  .title h1 { margin: 0; font-size: clamp(52px, 9vw, 120px); }
+  .status { display: grid; gap: 4px; font-size: 14px; color: var(--grey); text-align: right; }
+  .status .live { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; color: var(--white); }
+  .blip { width: 8px; height: 8px; background: var(--white); animation: blip 1.6s infinite steps(2); }
+  .blip.down { background: transparent; outline: 1px solid var(--grey); animation: none; }
+  @keyframes blip { 50% { opacity: .2; } }
+  @media (max-width: 600px) { .status { text-align: left; } .status .live { justify-content: flex-start; } }
+
+  /* ---------- Savings: ring + numbers ---------- */
+  .savings { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
+  .ring { position: relative; width: 240px; height: 240px; }
+  .ring svg { width: 100%; height: 100%; }
+  .ring .mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+  .ring .mid .pixel { font-size: 56px; }
+  .ring .mid small { color: var(--grey); font-size: 13px; margin-top: 8px; }
+  .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fig { padding: 18px 20px; }
+  .fig:not(:nth-child(3n + 1)) { background-image: linear-gradient(var(--dot) 50%, transparent 50%); background-size: 1px 6px;
+                                 background-repeat: repeat-y; background-position: left; }
+  .fig:nth-child(n + 4) { border-top: 1px dashed var(--dot); }
+  .fig .pixel { font-size: clamp(26px, 3vw, 40px); display: block; white-space: nowrap; overflow: hidden; }
+  .fig .label { color: var(--grey); font-size: 14px; display: block; margin-top: 6px; }
+  .fig .bar { margin-top: 12px; }
+  @media (max-width: 900px) { .savings { grid-template-columns: 1fr; justify-items: center; } .figures { width: 100%; } }
+  @media (max-width: 600px) {
+    .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fig:not(:nth-child(3n + 1)) { background-image: none; }
+    .fig:nth-child(even) { background-image: linear-gradient(var(--dot) 50%, transparent 50%); background-size: 1px 6px;
+                           background-repeat: repeat-y; background-position: left; }
+    .fig:nth-child(n + 3) { border-top: 1px dashed var(--dot); }
+  }
+
+  /* ---------- Try a route ---------- */
+  .try { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); }
+  @media (max-width: 960px) { .try { grid-template-columns: 1fr; } }
+  .sub { font-size: 15px; font-weight: 500; color: var(--grey); margin: 0 0 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 26px; }
+  .chip { display: inline-flex; align-items: center; gap: 9px; min-height: 38px; padding: 0 14px; cursor: pointer;
+          font: 14px var(--sans); color: var(--grey); background: transparent; border: 1px solid var(--line); transition: border-color .15s, color .15s; }
+  .chip:hover { color: var(--white); border-color: var(--grey-2); }
+  .chip[aria-pressed="true"] { color: var(--white); border-color: var(--white); }
+  textarea { width: 100%; min-height: 120px; resize: vertical; background: transparent; color: var(--white);
+             border: 1px solid var(--grey-2); padding: 14px 16px; font: 16px/1.55 var(--sans); }
+  textarea:focus { outline: 0; border-color: var(--white); }
+  textarea::placeholder { color: var(--grey-2); }
+  .meta { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--grey-2); margin-top: 8px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 14px; }
+  .preview { margin-top: 18px; font-size: 14px; color: var(--grey); border-left: 2px solid var(--grey-2); padding: 2px 0 2px 14px; }
+  .preview b { color: var(--white); font-weight: 500; }
+  .actions { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-top: 22px; }
+  .toggle { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: var(--grey); cursor: pointer; }
+  .toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .toggle .box { width: 18px; height: 18px; border: 1px solid var(--grey); display: grid; place-items: center; }
+  .toggle input:checked + .box::after { content: ""; width: 10px; height: 10px; background: var(--white); }
+  .toggle input:focus-visible + .box { outline: 2px solid var(--white); outline-offset: 2px; }
+  .error { margin-top: 16px; border-left: 2px solid var(--white); padding-left: 14px; display: none; }
+
+  /* routing diagram */
+  .flow { width: 100%; max-width: 560px; height: auto; display: block; }
+  .flow .node rect { fill: var(--black); stroke: var(--line); stroke-width: 1; }
+  .flow .node.lit rect { stroke: var(--white); fill: #161616; }
+  .flow .node text { fill: var(--grey); font: 600 13px var(--sans); }
+  .flow .node.lit text { fill: var(--white); }
+  .flow .node .small { fill: var(--grey-2); font-size: 11px; font-weight: 400; }
+  .flow path.wire { fill: none; stroke: var(--line); stroke-width: 1.5; }
+  .flow path.wire.lit { stroke: var(--white); }
+  .flow path.wire.busy { stroke-dasharray: 4 5; animation: march .5s linear infinite; }
+  @keyframes march { to { stroke-dashoffset: -9; } }
+
+  .answer { margin-top: 24px; display: none; }
+  .answer.show { display: block; }
+  .answer .text { position: relative; white-space: pre-wrap; border: 1px solid var(--line); padding: 16px 70px 16px 16px;
+                  max-height: 260px; overflow: auto; overflow-wrap: anywhere; }
+  .copy { position: absolute; top: 10px; right: 10px; min-height: 30px; padding: 0 10px; font: 12px var(--sans); cursor: pointer;
+          background: transparent; color: var(--grey); border: 1px solid var(--line); }
+  .copy:hover { color: var(--white); border-color: var(--grey); }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 14px 0; font-size: 14px; color: var(--grey); }
+  .badges span { display: inline-flex; align-items: center; gap: 8px; }
+  .receipt { display: grid; grid-template-columns: max-content 1fr max-content; gap: 10px 14px; align-items: center; font-size: 13px; color: var(--grey); }
+  .saved-line { margin-top: 14px; font-size: 15px; color: var(--grey); }
+  .saved-line b { color: var(--white); font-weight: 600; }
+
+  /* ---------- Charts ---------- */
+  .charts { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); }
+  @media (max-width: 960px) { .charts { grid-template-columns: 1fr; } }
+  .chart-wrap { position: relative; }
+  #line { width: 100%; height: 260px; display: block; }
+  .axis { stroke: var(--line); }
+  .axis-label { fill: var(--grey-2); font: 11px var(--sans); }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--grey); margin-top: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend .ln { width: 18px; height: 0; border-top: 2px solid var(--white); }
+  .legend .ln.dash { border-top: 2px dashed var(--grey); }
+  .tip { position: absolute; pointer-events: none; background: var(--black); border: 1px solid var(--grey-2); padding: 8px 10px;
+         font-size: 12px; opacity: 0; white-space: nowrap; transform: translate(-50%, -115%); z-index: 2; }
+  #donut { width: 100%; max-width: 280px; height: auto; display: block; margin: 0 auto; }
+
+  /* ---------- Table ---------- */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--grey-2); font-weight: 500; font-size: 13px; }
+  td { color: var(--grey); }
+  td.strong { color: var(--white); }
+  .r { text-align: right; }
+  td.empty { text-align: center; padding: 30px; }
+  td .route { display: inline-flex; align-items: center; gap: 8px; color: var(--white); }
+  .minibar { display: inline-block; height: 4px; background: var(--white); vertical-align: middle; margin-right: 8px; }
+  tr.new td { animation: flash 1.6s ease; }
+  @keyframes flash { from { background: #1d1d1d; } }
+</style>
+</head>
+<body>
+<!-- Shared pattern: tiny dots, used for "cache" in every chart -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs><pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="1.6" height="1.6" fill="#fff"/></pattern></defs>
+</svg>
+
+<div class="wrap">
+  <header class="nav">
+    <a class="brand" href="/"><span class="pixel">RP</span><small>routing proxy</small></a>
+    <button class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="menu">MENU
+      <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span></button>
+  </header>
+</div>
+
+<div class="menu" id="menu">
+  <nav class="wrap" aria-label="Pages">
+    <a href="/">Prompt<small>Ask something and see what it saved</small></a>
+    <a href="/admin">Admin<small>Spending, routes and charts</small></a>
+    <a href="/docs">API<small>Try the endpoints directly</small></a>
+  </nav>
+</div>
+
+<main class="wrap">
+  <div class="title">
+    <h1 class="pixel">Admin</h1>
+    <div class="status">
+      <span class="live"><span class="blip" id="health-dot"></span><span id="health-text">Checking the proxy</span></span>
+      <span id="provider-line">&nbsp;</span>
+    </div>
+  </div>
+  <hr class="rule">
+
+  <!-- ===== Savings ===== -->
+  <section class="band" aria-labelledby="sv-title">
+    <span class="side" id="sv-title">Savings</span>
+    <div class="savings">
+      <div class="ring">
+        <svg viewBox="0 0 240 240" aria-hidden="true">
+          <circle cx="120" cy="120" r="104" fill="none" stroke="#262626" stroke-width="10"/>
+          <!-- 653.5 = the circle's length (2 × π × 104). Shifting the dash reveals that share of the ring. -->
+          <circle id="ring" cx="120" cy="120" r="104" fill="none" stroke="#fff" stroke-width="10"
+                  transform="rotate(-90 120 120)" stroke-dasharray="653.5" stroke-dashoffset="653.5"
+                  style="transition: stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1)"/>
+        </svg>
+        <div class="mid"><span class="pixel num" id="ring-pct">0%</span><small>saved overall</small></div>
+      </div>
+      <div class="figures">
+        <div class="fig"><span class="pixel num" id="with">$0</span><span class="label">spent with the proxy</span></div>
+        <div class="fig"><span class="pixel num" id="without">$0</span><span class="label">on the large model alone</span></div>
+        <div class="fig"><span class="pixel num" id="k-requests">0</span><span class="label" id="k-requests-hint">requests</span></div>
+        <div class="fig"><span class="pixel num" id="k-hitrate">0%</span><span class="label" id="k-hits-hint">answered from the cache</span>
+          <div class="bar"><i id="k-hitbar" class="cache"></i></div></div>
+        <div class="fig"><span class="pixel num" id="k-tokens">0</span><span class="label" id="k-tokens-hint">tokens the cache skipped</span></div>
+        <div class="fig"><span class="pixel num" id="k-today">$0</span><span class="label" id="k-budget-hint">spent today</span>
+          <div class="bar"><i id="k-budgetbar"></i></div></div>
+      </div>
+    </div>
+  </section>
+  <hr class="rule">
+
+  <!-- ===== Send a prompt with a chosen task type, and watch the route ===== -->
+  <section class="band" aria-labelledby="try-title">
+    <span class="side" id="try-title">Try a route</span>
+    <div class="try">
+      <div>
+        <p class="sub">Task type</p>
+        <div class="chips" id="chips" role="group" aria-label="Task type"></div>
+        <label class="sub" for="prompt" style="display:block">Prompt</label>
+        <textarea id="prompt" placeholder="Write a prompt, or pick an example below."></textarea>
+        <div class="meta"><span id="count">0 characters, about 1 token</span><span>Ctrl+Enter sends</span></div>
+        <div class="examples" id="examples"></div>
+        <div class="preview" id="preview">Pick a task type to see where it goes.</div>
+        <div class="actions">
+          <button class="btn" id="send" type="button">Send through the proxy</button>
+          <label class="toggle"><input type="checkbox" id="use-cache" checked><span class="box"></span>Use the cache</label>
+        </div>
+        <div class="error" id="error" role="alert"></div>
+      </div>
+      <div>
+        <p class="sub">Route</p>
+        <svg class="flow" id="flow" viewBox="0 0 440 250" role="img" aria-label="Routing diagram"></svg>
+        <div class="answer" id="answer" aria-live="polite">
+          <div class="text"><button class="copy" id="copy" type="button">Copy</button><span id="answer-text"></span></div>
+          <div class="badges" id="badges"></div>
+          <div class="receipt">
+            <span>This request</span><div class="bar"><i id="fill-actual"></i></div><span class="num" id="r-actual"></span>
+            <span>On the large model</span><div class="bar"><i id="fill-base" class="base"></i></div><span class="num" id="r-base"></span>
+          </div>
+          <div class="saved-line" id="r-saved"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <hr class="rule">
+
+  <!-- ===== Charts ===== -->
+  <section class="band" aria-labelledby="ch-title">
+    <span class="side" id="ch-title">Over time</span>
+    <div class="charts">
+      <div>
+        <p class="sub">Running total, with and without the proxy</p>
+        <div class="chart-wrap"><svg id="line" role="img" aria-label="Running cost with and without the proxy"></svg><div class="tip" id="line-tip"></div></div>
+        <div class="legend">
+          <span><i class="ln dash"></i>Large model only</span>
+          <span><i class="ln"></i>With the proxy</span>
+          <span><span class="sq cache"></span>Money saved</span>
+        </div>
+      </div>
+      <div>
+        <p class="sub">Where requests went</p>
+        <svg id="donut" viewBox="0 0 240 240" role="img" aria-label="Requests by route"></svg>
+        <div class="legend" id="donut-legend" style="justify-content:center"></div>
+      </div>
+    </div>
+  </section>
+  <hr class="rule">
+
+  <!-- ===== Recent requests ===== -->
+  <section class="band" aria-labelledby="rc-title">
+    <span class="side" id="rc-title">Recent</span>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Time (UTC)</th><th>Task</th><th>Route</th><th>Model</th>
+          <th class="r">Tokens</th><th class="r">Cost</th><th class="r">Large model</th><th>Saved</th></tr></thead>
+        <tbody id="recent"></tbody>
+      </table>
+    </div>
+  </section>
+  <hr class="rule">
+
+  <footer class="foot">
+    <nav aria-label="Footer"><a href="/">Prompt page</a><a href="/docs">API docs</a><a href="/stats">Raw stats</a></nav>
+    <span id="foot-note"></span>
+  </footer>
+</main>
+
+<script src="/static/common.js"></script>
+<script>
+// =====================================================================
+// Admin page
+// =====================================================================
+const TIER_NAMES = { cheap: "Small", balanced: "Medium", flagship: "Large", cache: "Cache" };
+let INFO = null;
+let selectedTask = null;
+let lastRows = [];
+
+const EXAMPLES = {
+  summarize: "Summarize in one sentence: Large language models are priced per token, so sending simple jobs to a smaller model can cut costs a lot without hurting quality.",
+  extract: "Extract the name, date and amount as JSON: 'Invoice from Priya Sharma, dated 3 March 2026, total Rs 4,500.'",
+  classify: "Classify the sentiment as positive, negative or neutral: 'The delivery was late but the product is great.'",
+  analyze: "What are the main trade-offs between caching LLM answers and always calling the model?",
+  write: "Write a friendly two-line welcome message for a new student joining a coding club.",
+  verify: "Check this: 17 x 23 = 391. Is it correct? Explain briefly.",
+};
+
+// ---------- Settings from the server ----------
+async function loadInfo() {
+  INFO = await getJSON("/routes");
+  $("provider-line").textContent =
+    `${INFO.provider === "groq" ? "Groq" : "OpenAI"}, daily budget $${INFO.daily_budget_usd}`;
+  $("foot-note").textContent =
+    `Savings compare every request with the ${TIER_NAMES[INFO.baseline_tier].toLowerCase()} model, ` +
+    `${INFO.tiers[INFO.baseline_tier].model}. ` +
+    (INFO.provider === "groq" ? "Prices are Groq's paid rates; the free plan costs nothing." : "");
+
+  for (const [task, tier] of Object.entries(INFO.routes)) {
+    const b = make("button", "chip");
+    b.type = "button";
+    b.dataset.task = task;
+    b.setAttribute("aria-pressed", "false");
+    b.append(tierSquare(tier), task);
+    b.title = `${task} goes to the ${TIER_NAMES[tier].toLowerCase()} model (${INFO.tiers[tier].model})`;
+    b.onclick = () => selectTask(task);
+    $("chips").appendChild(b);
+  }
+  const ex = $("examples");
+  ex.appendChild(make("span", "muted", "Examples:"));
+  for (const task of Object.keys(INFO.routes)) {
+    if (!EXAMPLES[task]) continue;
+    const b = make("button", "link", task);
+    b.type = "button";
+    b.onclick = () => { selectTask(task); $("prompt").value = EXAMPLES[task]; updatePreview(); $("prompt").focus(); };
+    ex.appendChild(b);
+  }
+  selectTask(Object.keys(INFO.routes)[0]);
+}
+
+function selectTask(task) {
+  selectedTask = task;
+  document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.task === task)));
+  updatePreview();
+  drawFlow(INFO.routes[task]);
+}
+
+// Before sending: estimate tokens (about 4 characters each) and the worst-case
+// cost, the same rough rule the server uses for its budget check.
+function updatePreview() {
+  if (!INFO || !selectedTask) return;
+  const text = $("prompt").value;
+  const tokensIn = Math.max(1, Math.floor(text.length / 4));
+  $("count").textContent = `${text.length.toLocaleString()} characters, about ${tokensIn.toLocaleString()} token${tokensIn === 1 ? "" : "s"}`;
+  const tier = INFO.routes[selectedTask];
+  const maxOut = INFO.default_max_output_tokens;
+  const cost = (t) => (tokensIn * INFO.tiers[t].price_in + maxOut * INFO.tiers[t].price_out) / 1e6;
+  const mine = cost(tier), base = cost(INFO.baseline_tier);
+  const pct = base > 0 ? Math.round(100 * (1 - mine / base)) : 0;
+  const b = make("b", "", `${TIER_NAMES[tier].toLowerCase()} model, ${INFO.tiers[tier].model}`);
+  $("preview").replaceChildren("Goes to the ", b,
+    `. At most ${usd(mine)}, against ${usd(base)} on the large model` + (pct > 0 ? `, so up to ${pct}% cheaper.` : "."));
+}
+
+// ---------- Routing diagram: Prompt, Cache, Router, then one of three tiers ----------
+function drawFlow(activeTier, { cached = false, busy = false } = {}) {
+  const svg = $("flow");
+  svg.replaceChildren();
+  if (!INFO) return;
+  const tiers = Object.keys(INFO.tiers);
+  const laneY = (i) => 45 + i * 80;
+  const wire = (d, lit) => svgEl("path", { d, class: "wire" + (lit ? " lit" : "") + (lit && busy ? " busy" : "") }, svg);
+  const node = (x, y, w, label, sub, lit, square) => {
+    const g = svgEl("g", { class: "node" + (lit ? " lit" : "") }, svg);
+    svgEl("rect", { x, y: y - 22, width: w, height: 44 }, g);
+    let tx = x + 12;
+    if (square) { svgEl("rect", { x: x + 12, y: y - 9, width: 8, height: 8, fill: SHADES[square], stroke: "none" }, g); tx = x + 27; }
+    svgEl("text", { x: tx, y: sub ? y - 2 : y + 5 }, g).textContent = label;
+    if (sub) svgEl("text", { x: x + 12, y: y + 14, class: "small" }, g).textContent = sub;
+  };
+
+  wire("M 92 125 L 110 125", true);
+  wire("M 196 125 L 214 125", !cached);
+  tiers.forEach((t, i) => wire(`M 300 125 C 320 125, 320 ${laneY(i)}, 340 ${laneY(i)}`, t === activeTier && !cached));
+  node(4, 125, 88, "Prompt", selectedTask, true);
+  node(110, 125, 86, "Cache", cached ? "hit, $0" : "checked first", cached, "cache");
+  node(214, 125, 86, "Router", `to ${TIER_NAMES[activeTier].toLowerCase()}`, !cached);
+  tiers.forEach((t, i) => node(340, laneY(i), 96, TIER_NAMES[t], INFO.tiers[t].model.replace(/^.*\//, ""), t === activeTier && !cached, t));
+
+  // While a request runs, a small square travels along the route.
+  if (busy && !REDUCED_MOTION) {
+    const i = tiers.indexOf(activeTier);
+    const dot = svgEl("rect", { x: -4, y: -4, width: 8, height: 8, fill: "#fff" }, svg);
+    svgEl("animateMotion", { dur: "1.2s", repeatCount: "indefinite",
+      path: `M 48 125 L 257 125 C 320 125, 320 ${laneY(i)}, 388 ${laneY(i)}` }, dot);
+  }
+}
+
+// ---------- Send ----------
+async function send() {
+  const prompt = $("prompt").value.trim();
+  if (!prompt) { showError("Write a prompt first, or pick an example."); $("prompt").focus(); return; }
+  if ($("send").disabled) return;
+  const tier = INFO.routes[selectedTask];
+  $("send").disabled = true;
+  $("send").textContent = "Routing";
+  $("error").style.display = "none";
+  drawFlow(tier, { busy: true });
+  try {
+    const r = await getJSON("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task_type: selectedTask, prompt, use_cache: $("use-cache").checked }),
+    });
+    drawFlow(r.tier, { cached: r.cached });
+    showAnswer(r);
+    await refresh(true);
+  } catch (err) {
+    drawFlow(tier);
+    showError(`Not sent: ${err.message}`);
+  } finally {
+    $("send").disabled = false;
+    $("send").textContent = "Send through the proxy";
+  }
+}
+
+function showError(msg) {
+  $("error").textContent = msg;
+  $("error").style.display = "block";
+}
+
+function showAnswer(r) {
+  $("answer").classList.add("show");
+  $("answer-text").textContent = r.text || "(The model returned an empty answer.)";
+  const route = r.cached ? "cache" : r.tier;
+  const items = [];
+  const badge = (content) => { const s = make("span"); s.append(...[].concat(content)); items.push(s); };
+  badge([tierSquare(route), r.cached ? "From the cache" : `${TIER_NAMES[r.tier]} model, ${r.model}`]);
+  badge(r.cached ? `${fmt(r.tokens_saved)} tokens skipped` : `${fmt(r.tokens_in + r.tokens_out)} tokens`);
+  if (!r.complete) badge("Cut off at the length limit");
+  $("badges").replaceChildren(...items);
+
+  const max = Math.max(r.baseline_cost_usd, r.cost_usd, 1e-12);
+  $("fill-actual").className = r.cached ? "cache" : "";
+  $("fill-actual").style.width = "0";
+  $("fill-base").style.width = "0";
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    $("fill-actual").style.width = Math.max((100 * r.cost_usd) / max, r.cost_usd > 0 ? 1 : 0) + "%";
+    $("fill-base").style.width = (100 * r.baseline_cost_usd) / max + "%";
+  }));
+  $("r-actual").textContent = usd(r.cost_usd);
+  $("r-base").textContent = usd(r.baseline_cost_usd);
+  const pct = r.baseline_cost_usd > 0 ? Math.round((100 * r.saved_usd) / r.baseline_cost_usd) : 0;
+  const why = r.cached ? "The answer came from the cache."
+    : pct === 0 ? "This route costs the same as the large model." : "Routed to a cheaper model.";
+  $("r-saved").replaceChildren("Saved ", make("b", "", `${usd(r.saved_usd)} (${pct}%)`), `. ${why}`);
+}
+
+$("send").onclick = send;
+$("prompt").addEventListener("input", updatePreview);
+$("prompt").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); });
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("answer-text").textContent); $("copy").textContent = "Copied"; }
+  catch { $("copy").textContent = "Copy failed"; }
+  setTimeout(() => ($("copy").textContent = "Copy"), 1200);
+};
+
+// ---------- Totals, charts and table ----------
+async function refresh(highlightNewest = false) {
+  const [s, rows] = await Promise.all([getJSON("/stats"), getJSON("/recent?limit=100")]);
+  lastRows = rows;
+
+  const pct = Math.max(0, Math.min(100, s.saved_percent));
+  $("ring").style.strokeDashoffset = 653.5 * (1 - pct / 100);
+  countTo($("ring-pct"), pct, (v) => Math.round(v) + "%");
+  $("with").textContent = usdShort(s.total_cost_usd);
+  $("without").textContent = usdShort(s.baseline_cost_usd);
+  countTo($("k-requests"), s.total_requests, fmt);
+  $("k-requests-hint").textContent = `requests, ${fmt(s.tokens_used)} tokens used`;
+  const hitRate = s.total_requests ? (100 * s.cache_hits) / s.total_requests : 0;
+  countTo($("k-hitrate"), hitRate, (v) => Math.round(v) + "%");
+  $("k-hitbar").style.width = hitRate + "%";
+  $("k-hits-hint").textContent = `answered from the cache (${fmt(s.cache_hits)})`;
+  countTo($("k-tokens"), s.tokens_saved, fmt);
+  $("k-today").textContent = usdShort(s.spent_today_usd);
+  const used = Math.min(100, (100 * s.spent_today_usd) / INFO.daily_budget_usd);
+  $("k-budgetbar").style.width = Math.max(used, s.spent_today_usd > 0 ? 1 : 0) + "%";
+  $("k-budget-hint").textContent = `spent today, ${used < 1 ? used.toFixed(3) : used.toFixed(1)}% of the budget`;
+  ["with", "without", "k-today", "k-tokens", "k-requests"].forEach((id) => fitText($(id)));
+
+  drawLine(rows.slice().reverse()); // oldest first, so the line grows left to right
+  drawDonut(rows);
+  drawTable(rows, highlightNewest);
+}
+
+// Two running totals. The dotted area between them is the money saved.
+function drawLine(rows) {
+  const svg = $("line");
+  svg.replaceChildren();
+  const W = Math.max(svg.clientWidth, 300), H = 260, L = 64, R = 12, T = 14, B = 26;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (rows.length === 0) {
+    svgEl("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "axis-label" }, svg).textContent =
+      "No requests yet. Send one above to start the chart.";
+    return;
+  }
+  let a = 0, b = 0;
+  const pts = rows.map((r) => ({ a: (a += r.cost_usd), b: (b += r.baseline_cost_usd), r }));
+  const maxY = Math.max(pts[pts.length - 1].b, pts[pts.length - 1].a, 1e-12);
+  const n = pts.length;
+  const x = (i) => (n === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (n - 1));
+  const y = (v) => T + (H - T - B) * (1 - v / maxY);
+
+  for (let k = 0; k <= 3; k++) {
+    const v = (maxY * k) / 3;
+    svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "axis", "stroke-dasharray": "2 4" }, svg);
+    svgEl("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", class: "axis-label" }, svg).textContent = usdShort(v);
+  }
+  svgEl("text", { x: L, y: H - 6, class: "axis-label" }, svg).textContent = "oldest";
+  svgEl("text", { x: W - R, y: H - 6, "text-anchor": "end", class: "axis-label" }, svg).textContent =
+    `latest, ${n} request${n === 1 ? "" : "s"}`;
+
+  const path = (key) => pts.map((p, i) => `${i ? "L" : "M"} ${x(i)} ${y(p[key])}`).join(" ");
+  const back = pts.map((p, i) => `L ${x(n - 1 - i)} ${y(pts[n - 1 - i].a)}`).join(" ");
+  svgEl("path", { d: `${path("b")} ${back} Z`, fill: "url(#dots)", opacity: 0.55 }, svg);
+  svgEl("path", { d: path("b"), fill: "none", stroke: "#8f8f8f", "stroke-width": 1.5, "stroke-dasharray": "5 4" }, svg);
+  const mine = svgEl("path", { d: path("a"), fill: "none", stroke: "#fff", "stroke-width": 2 }, svg);
+  if (n > 1 && !REDUCED_MOTION) { // draw the line on once
+    const len = mine.getTotalLength();
+    mine.style.strokeDasharray = len;
+    mine.style.strokeDashoffset = len;
+    mine.getBoundingClientRect();
+    mine.style.transition = "stroke-dashoffset 1s ease";
+    mine.style.strokeDashoffset = 0;
+  }
+  if (n <= 40) pts.forEach((p, i) => svgEl("rect", { x: x(i) - 2, y: y(p.a) - 2, width: 4, height: 4, fill: "#fff" }, svg));
+
+  const guide = svgEl("line", { y1: T, y2: H - B, stroke: "#5f5f5f", opacity: 0 }, svg);
+  const tip = $("line-tip");
+  svg.onmousemove = (e) => {
+    const box = svg.getBoundingClientRect();
+    const mx = ((e.clientX - box.left) / box.width) * W;
+    const i = n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(((mx - L) / (W - L - R)) * (n - 1))));
+    const p = pts[i];
+    guide.setAttribute("x1", x(i)); guide.setAttribute("x2", x(i)); guide.setAttribute("opacity", 1);
+    tip.style.left = (x(i) / W) * box.width + "px";
+    tip.style.top = (y(p.b) / H) * box.height + "px";
+    tip.style.opacity = 1;
+    tip.replaceChildren(`Request ${i + 1}: ${p.r.task_type}, ${p.r.cached ? "cache" : TIER_NAMES[p.r.tier].toLowerCase()}`,
+      make("br"), `With the proxy ${usd(p.a)}`, make("br"), `Large model only ${usd(p.b)}`);
+  };
+  svg.onmouseleave = () => { tip.style.opacity = 0; guide.setAttribute("opacity", 0); };
+}
+
+// Share of requests per route, as a ring of grey shades (cache is dotted).
+function drawDonut(rows) {
+  const svg = $("donut");
+  svg.replaceChildren();
+  const counts = { cheap: 0, balanced: 0, flagship: 0, cache: 0 };
+  for (const r of rows) counts[r.cached ? "cache" : r.tier] = (counts[r.cached ? "cache" : r.tier] || 0) + 1;
+  const total = rows.length;
+  const cx = 120, cy = 120, R = 96, width = 22, C = 2 * Math.PI * R;
+  svgEl("circle", { cx, cy, r: R, fill: "none", stroke: "#262626", "stroke-width": width }, svg);
+  let offset = 0;
+  const legend = [];
+  for (const [k, v] of Object.entries(counts)) {
+    const item = make("span");
+    item.append(tierSquare(k), `${TIER_NAMES[k] || k} ${total ? Math.round((100 * v) / total) : 0}%`);
+    legend.push(item);
+    if (!v) continue;
+    const len = (v / total) * C;
+    const gap = v === total ? 0 : 3;
+    const seg = svgEl("circle", { cx, cy, r: R, fill: "none", stroke: SHADES[k], "stroke-width": width,
+      "stroke-dasharray": `${Math.max(len - gap, 0.5)} ${C}`, "stroke-dashoffset": -offset,
+      transform: `rotate(-90 ${cx} ${cy})` }, svg);
+    svgEl("title", {}, seg).textContent = `${TIER_NAMES[k] || k}: ${v} request${v === 1 ? "" : "s"}`;
+    offset += len;
+  }
+  $("donut-legend").replaceChildren(...legend);
+  svgEl("text", { x: cx, y: cy + 10, "text-anchor": "middle", fill: "#fff", "font-size": 40, "font-weight": 900,
+    "font-family": "Doto, monospace" }, svg).textContent = total;
+  svgEl("text", { x: cx, y: cy + 34, "text-anchor": "middle", fill: "#8f8f8f", "font-size": 12, "font-family": "Geist, sans-serif" }, svg)
+    .textContent = total === 100 ? "last 100 requests" : total === 1 ? "request" : "requests";
+}
+
+function drawTable(rows, highlightNewest) {
+  const body = $("recent");
+  if (!rows.length) {
+    const td = make("td", "empty", "No requests yet. Send one above, or use the prompt page.");
+    td.colSpan = 8;
+    const tr = make("tr"); tr.appendChild(td);
+    body.replaceChildren(tr);
+    return;
+  }
+  const maxSaved = Math.max(...rows.map((r) => r.baseline_cost_usd - r.cost_usd), 1e-12);
+  body.replaceChildren(...rows.slice(0, 12).map((r, idx) => {
+    const tr = make("tr", idx === 0 && highlightNewest ? "new" : "");
+    const td = (content, cls) => { const c = make("td", cls); c.append(...[].concat(content)); tr.appendChild(c); };
+    const route = r.cached ? "cache" : r.tier;
+    const saved = r.baseline_cost_usd - r.cost_usd;
+    const routeCell = make("span", "route");
+    routeCell.append(tierSquare(route), TIER_NAMES[route] || route);
+    const bar = make("span", "minibar");
+    bar.style.width = Math.round((48 * Math.max(saved, 0)) / maxSaved) + "px";
+    td(r.ts.replace("T", " "));
+    td(r.task_type, "strong");
+    td(routeCell);
+    td(r.model);
+    td(r.cached ? `0 (skipped ${fmt(r.tokens_saved)})` : fmt(r.tokens_in + r.tokens_out), "num r");
+    td(usd(r.cost_usd), "num r strong");
+    td(usd(r.baseline_cost_usd), "num r");
+    td([bar, usd(saved)], "num strong");
+    return tr;
+  }));
+}
+
+// Status in the title row: checks /health every 15 seconds.
+async function checkHealth() {
+  try { await getJSON("/health"); $("health-dot").className = "blip"; $("health-text").textContent = "Proxy online"; }
+  catch { $("health-dot").className = "blip down"; $("health-text").textContent = "Proxy offline. Start the server and reload."; }
+}
+
+let resizeTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    drawLine(lastRows.slice().reverse());
+    ["with", "without", "k-today", "k-tokens", "k-requests"].forEach((id) => fitText($(id)));
+  }, 150);
+});
+
+checkHealth();
+setInterval(checkHealth, 15000);
+loadInfo()
+  .then(() => refresh())
+  .catch((err) => showError("Couldn't load the dashboard: " + err.message));
+</script>
+</body>
+</html>
