@@ -4,7 +4,9 @@ A small web service that sits between your app and a large language model. It se
 prompt to the **cheapest model that can do the job**, answers repeated prompts **from a cache
 for free**, refuses anything that could **break a budget**, and shows **how much it saved**.
 
-**Live demo:** _coming soon_
+**Live demo:** [routing-proxy-2akg.onrender.com](https://routing-proxy-2akg.onrender.com) · [admin dashboard](https://routing-proxy-2akg.onrender.com/admin) · [API docs](https://routing-proxy-2akg.onrender.com/docs)
+
+> Hosted on Render's free plan: the first visit after a quiet spell can take about a minute while the server wakes up.
 
 ![Prompt page](docs/screenshots/client.png)
 
